@@ -161,7 +161,9 @@ const commands = {
     if (!res.ok) die(`zip ${code}: HTTP ${res.status} ${(await res.json().catch(() => ({}))).error || ''}`);
     const name = (/filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') || '') || [])[1] || 'course.zip';
     const data = Buffer.from(await res.arrayBuffer());
-    if (out === '-') { process.stdout.write(data); process.exit(0); }
+    // Exit only once the zip is written: stdout to a pipe is asynchronous, so
+    // exiting right after write() cut it off at the pipe buffer (64 KB).
+    if (out === '-') { await new Promise((done) => process.stdout.write(data, done)); process.exit(0); }
     const dest = path.resolve(out || name);
     fs.writeFileSync(dest, data);
     return dest;
