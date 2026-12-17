@@ -1108,7 +1108,7 @@ function homeworkFromManifest(manifest) {
 }
 
 // Finds or creates the course entry for a synced Moodle course, fills in
-// catalog fields it's missing, and attaches synced files, deadlines and
+// catalog fields it's missing, and attaches synced files, links, deadlines and
 // grades — same matching and precedence rules as admin.js's
 // mergeMoodleCourses/mergeMoodleFiles.
 function mergeBrowserCourse(data, { moodleId, code, name, catalog }, { syllabus, resources, homework }, { deadlines, grades } = {}) {
@@ -1175,7 +1175,7 @@ function mergeBrowserCourse(data, { moodleId, code, name, catalog }, { syllabus,
     if (row && !ownFile && !filled.has(row)) { row.file = h.file; filled.add(row); }
     else extra.push({ title: h.title, file: h.file, notes: h.notes, moodleFileId: h.moodleFileId });
   }
-  const manual = (course.resources || []).filter(r => !r.moodleFileId);
+  const manual = (course.resources || []).filter(r => !r.moodleFileId && !r.moodleLinkId);
   course.resources = [...manual, ...(resources || []), ...extra];
 
   return created;
@@ -1237,6 +1237,22 @@ async function syncCourseFromZip(paths, course, onStep) {
     const catalog = catalogLookup(course.shortname, course.fullname);
     const code = catalog ? catalog.code : course.fullname;
     const result = await syncMoodleFiles(paths, code, files, fromZip, course.shortname || course.fullname);
+
+    // Links on the course page (lecture recordings in Panopto and other LTI
+    // tools, URL activities) as resources with a url instead of a file, in
+    // the course page's section order among the files.
+    const links = [];
+    for (const sec of m.sections) {
+      for (const a of sec.activities) {
+        if (!['lti', 'url'].includes(a.type) || !a.cmid) continue;
+        const url = (a.type === 'url' && a.link) || a.url;
+        if (url) links.push({ title: a.name, url, notes: sec.name, moodleLinkId: `cm:${a.cmid}` });
+      }
+    }
+    const sectionIndex = new Map(m.sections.map((s, i) => [s.name, i]));
+    const at = (r) => (sectionIndex.has(r.notes) ? sectionIndex.get(r.notes) : m.sections.length);
+    result.resources = [...result.resources, ...links].sort((x, y) => at(x) - at(y));
+
     return {
       merge: [{ moodleId: course.id, code, name: course.fullname, catalog }, result,
         { deadlines: homeworkFromManifest(m), grades: m.grades }],

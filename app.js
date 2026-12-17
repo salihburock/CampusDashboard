@@ -207,6 +207,14 @@ function renderCourseCard(course, openPdf) {
 
         const actions = el("div", "course-row-actions");
         if (rc.file) actions.appendChild(pdfBtn(rc.file, rc.title, openPdf));
+        if (rc.url && /^https?:\/\//i.test(rc.url)) {
+          // A link on the course page: a lecture recording (Panopto through
+          // Moodle) or a URL activity.
+          const link = el("a", "pdf-btn", "🔗");
+          link.href = rc.url; link.target = "_blank"; link.rel = "noopener";
+          link.title = rc.url.includes("/mod/") ? t('app.open_moodle') : rc.url;
+          actions.appendChild(link);
+        }
 
         row.appendChild(info);
         row.appendChild(actions);
